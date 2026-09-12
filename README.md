@@ -1,52 +1,35 @@
 # Buy or Wait?
 
-A financial decision agent that answers one question: can this user actually afford
-what they're asking to buy right now, and if not, what's the safest way to get there?
+A financial decision agent, built for the HackerRank Orchestrate "Buy or Wait?" challenge.
+It answers one question: can this user actually afford what they're asking to buy right
+now, and if not, what's the safest way to get there — given their real financial state
+reconstructed from `dataset/`, not a simplified stand-in for it.
 
-It runs a deterministic cashflow simulation (balance, recurring bills, pending payments,
-confirmed income, flexible spending) over a 60-day horizon, then optionally asks Gemini
-to turn the numbers into a plain-English explanation — the underlying decision never
-comes from the model, only the wording does.
+## Submission entry point
 
-## What it outputs
-
-For every request:
-
-- `amount_safe_to_pay` — max amount payable today without breaching the user's minimum balance buffer
-- `affordability_status` — `affordable_now` / `affordable_with_plan` / `affordable_later` / `unaffordable`
-- `recommended_payment_method` — `pay_in_full` / `installments` / `partial_payment` / `wait` / `do_not_proceed`
-- `payment_plan` — dates + amounts
-- `earliest_date_for_full_payment`
-- `spending_changes_needed` — flexible expenses to cut, if any
-- `decision_explanation`
-
-## Running it locally
-
-**Prerequisites:** Node.js 18+
+**`code/`** is the actual solution — a terminal-runnable TypeScript solver that reads
+`dataset/*.csv` and `dataset/media/images/`, reconstructs each user's financial position
+(multi-currency, recurring vs one-time events, message/image evidence), and writes
+`output.csv` at the repo root. See **[code/README.md](code/README.md)** for how it works,
+what it assumes, and its known limitations.
 
 ```bash
 npm install
+npx tsx code/main.ts               # writes output.csv
+npx tsx code/evaluation/evaluate.ts   # scores against the 25 solved sample requests
 ```
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` (optional — without it the app
-falls back to the deterministic engine's own explanations, no AI enhancement).
+## The React app
+
+`src/` and `server.ts` are a separate, earlier demo UI (advisor chat, forecast charts,
+profile editor) built against a simplified, self-contained financial model — it predates
+pulling in the real `dataset/` and isn't what generates the submission. Kept as a visual
+companion; not required to run the solver above.
 
 ```bash
-npm run dev
+npm run dev   # http://localhost:3000
 ```
 
-Open http://localhost:3000.
-
-## Project layout
-
-- `src/utils/financialEngine.ts` — the actual decision engine (pure functions, no API calls)
-- `server.ts` — Express API + Gemini calls for explanation text and receipt/image parsing
-- `src/components/` — UI: advisor chat, batch evaluation, forecast chart, profile editor
-- `src/data/sampleDataset.ts` — sample profiles/requests used for local testing
-
-## Batch evaluation
-
-`POST /api/batch-evaluate` runs the engine over `dataset/requests.csv`-style input and
-returns `output.csv` plus accuracy metrics against any ground-truth labels included in
-the CSV. This is what generates the submission CSV — see `BatchEvaluation.tsx` for the
-UI wrapper around it.
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable the solver's image/message
+evidence steps and the app's AI-enhanced explanations — both work without it, just more
+conservatively (see code/README.md).
