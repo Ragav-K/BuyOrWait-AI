@@ -93,7 +93,9 @@ interface ForecastCtx {
 }
 
 // Only income and the user's explicitly protected categories get extrapolated past their last
-// known occurrence — see the note above detectRecurringTemplates for why.
+// known occurrence — see the note above detectRecurringTemplates for why. (Tried extrapolating
+// every category with a settled-history pattern too — it fit request_21's worked example better
+// but regressed the sample set overall, 64%/68% vs 72%/80%; protect-only is the better fit.)
 function allowCategoryFor(profile: FinancialProfile) {
   return (category: string, direction: 'credit' | 'debit') =>
     direction === 'credit' || profile.protectCategories.includes(category);
