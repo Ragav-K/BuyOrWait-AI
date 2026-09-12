@@ -1,0 +1,6 @@
+{
+  "name": "BuyOrWait AI",
+  "description": "AI-powered financial decision agent determining if an expense is safe to afford based on cashflow, commitments, and habits.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
