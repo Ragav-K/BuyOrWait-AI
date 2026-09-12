@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "solve": "tsx code/main.ts",
     "evaluate": "tsx code/evaluation/evaluate.ts",
+    "package": "tsx code/package-submission.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

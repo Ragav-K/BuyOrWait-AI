@@ -8,3 +8,4 @@ coverage/
 !.env.example
 log.txt
 code/.cache/
+code.zip

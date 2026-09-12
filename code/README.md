@@ -12,6 +12,7 @@ steps below are skipped and fall back conservatively (see "Without an API key").
 
 ```bash
 npx tsx code/evaluation/evaluate.ts   # scores against the 25 solved dataset/sample_requests.csv
+npx tsx code/package-submission.ts    # writes code.zip (this dir + src/ + top-level project files, no dataset/node_modules)
 ```
 
 ## How it works
