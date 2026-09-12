@@ -7,7 +7,7 @@ npm install
 npx tsx code/main.ts
 ```
 
-Optional: set `GEMINI_API_KEY` in `.env` (repo root) first — without it, the two evidence
+Optional: set `GROQ_API_KEY` in `.env` (repo root) first — without it, the two evidence
 steps below are skipped and fall back conservatively (see "Without an API key").
 
 ```bash
@@ -19,7 +19,7 @@ npx tsx code/evaluation/evaluate.ts   # scores against the 25 solved dataset/sam
 - `lib/loadData.ts` — parses and joins all 8 `dataset/*.csv` files by `user_id` / `request_id`.
 - `lib/currency.ts` — converts every amount into the user's `home_currency` via `exchange_rates.csv`
   (exact date+pair match, falling back to the inverse pair or the closest earlier dated rate).
-- `lib/evidence.ts` — two Gemini calls per piece of evidence:
+- `lib/evidence.ts` — calls Groq's chat completions API for each piece of evidence:
   - **blank-amount events** (`financial_events.csv` rows with no `amount`): OCR the linked
     `dataset/media/images/<image_id>.png`.
   - **event-amending messages** (`messages.csv` rows with `related_event_id`): asks the model
@@ -28,7 +28,7 @@ npx tsx code/evaluation/evaluate.ts   # scores against the 25 solved dataset/sam
   - unlinked messages from an employer/financial-service/provider are also checked for a change
     to a *recurring* rate (a raise, a fee change) and used to override the projected monthly rate,
     never to fabricate a new expense category.
-  All three are cached in `code/.cache/*.json`, so a re-run makes 0 further Gemini calls.
+  All three are cached in `code/.cache/*.json`, so a re-run makes 0 further API calls.
 - `lib/cashflow.ts` + `lib/engine.ts` — the actual decision engine (deterministic, no model calls):
   builds a 90-day cash forecast per request, computes `amount_safe_to_pay` and
   `earliest_date_for_full_payment`, generates every eligible payment-method candidate (full

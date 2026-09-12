@@ -8,7 +8,7 @@ import { loadDataset } from './lib/loadData';
 import { buildRateIndex } from './lib/currency';
 import { decide } from './lib/engine';
 import { resolveBlankAmounts, resolveEventAmendments, resolveRecurringAmendments, applyAmendments } from './lib/evidence';
-import { GeminiUsageTracker } from './lib/gemini';
+import { hasApiKey, MODELS_USED, UsageTracker } from './lib/llm';
 import { toCsv } from './lib/csv';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,10 +20,11 @@ async function main() {
   const started = Date.now();
   const ds = loadDataset(datasetDir);
   const rateIndex = buildRateIndex(ds.rates);
-  const tracker = new GeminiUsageTracker();
+  const tracker = new UsageTracker();
 
-  const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
-  console.log(hasKey ? 'GEMINI_API_KEY found — resolving image/message evidence.' : 'No GEMINI_API_KEY — skipping blank-amount images and message amendments (conservative fallback).');
+  console.log(hasApiKey()
+    ? 'GROQ_API_KEY found — resolving image/message evidence.'
+    : 'No GROQ_API_KEY — skipping blank-amount images and message amendments (conservative fallback).');
 
   const { resolved, skipped } = await resolveBlankAmounts(ds, tracker, cacheDir);
   console.log(`Blank-amount events: ${resolved} resolved from images, ${skipped.length} skipped.`);
@@ -92,39 +93,57 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function writeUsageReport(repoRoot: string, tracker: GeminiUsageTracker, requestCount: number) {
-  const { calls, inputTokens, outputTokens } = tracker.totals;
+// Per-million-token pricing as listed on Groq's pricing page at the time this was written —
+// used only for the cost estimate below, not for anything the decision engine relies on.
+const PRICING_PER_M: Record<string, { input: number; output: number }> = {
+  'llama-3.3-70b-versatile': { input: 0.59, output: 0.79 },
+  'meta-llama/llama-4-scout-17b-16e-instruct': { input: 0.11, output: 0.34 },
+};
+
+function writeUsageReport(repoRoot: string, tracker: UsageTracker, requestCount: number) {
+  const { calls, inputTokens, outputTokens, byModel } = tracker.totals;
   const totalTokens = inputTokens + outputTokens;
-  // gemini-flash-latest pricing used for the estimate below (see code/README.md for the source/date checked)
-  const inputRatePerM = 0.075;
-  const outputRatePerM = 0.30;
-  const cost = (inputTokens / 1_000_000) * inputRatePerM + (outputTokens / 1_000_000) * outputRatePerM;
+
+  let totalCost = 0;
+  const perModelRows = Object.entries(byModel).map(([model, u]) => {
+    const rate = PRICING_PER_M[model] || { input: 0, output: 0 };
+    const cost = (u.inputTokens / 1_000_000) * rate.input + (u.outputTokens / 1_000_000) * rate.output;
+    totalCost += cost;
+    return `| \`${model}\` | ${u.calls} | ${u.inputTokens.toLocaleString('en-US')} | ${u.outputTokens.toLocaleString('en-US')} | $${cost.toFixed(4)} |`;
+  });
 
   const md = `# Token Usage & Cost Report
 
 Generated from the run that produced \`output.csv\` (${new Date().toISOString()}).
 
-## Model
+## Models
 
-- Provider: Google
-- Model: \`gemini-flash-latest\`
-- Used for: blank-amount image extraction (\`dataset/images.csv\` → \`dataset/media/images/\`) and event-amending message extraction (\`dataset/messages.csv\` rows with \`related_event_id\`). All affordability math (cashflow simulation, currency conversion, plan ranking) is deterministic TypeScript — no model calls.
+- Provider: Groq
+- Text extraction (event/message amendments): \`${MODELS_USED.text}\`
+- Vision extraction (blank-amount receipt/payslip images): \`${MODELS_USED.vision}\`
+- All affordability math (cashflow simulation, currency conversion, plan ranking) is deterministic TypeScript — no model calls.
 
-## Totals
+## Per-model totals
+
+| Model | Calls | Input tokens | Output tokens | Est. cost |
+|---|---|---|---|---|
+${perModelRows.length ? perModelRows.join('\n') : '| (no calls made this run) | 0 | 0 | 0 | $0.0000 |'}
+
+## Overall
 
 | Metric | Value |
 |---|---|
 | Requests processed | ${requestCount} |
-| Gemini calls | ${calls} |
-| Input tokens | ${inputTokens.toLocaleString()} |
-| Output tokens | ${outputTokens.toLocaleString()} |
-| Total tokens | ${totalTokens.toLocaleString()} |
+| Total calls | ${calls} |
+| Total input tokens | ${inputTokens.toLocaleString('en-US')} |
+| Total output tokens | ${outputTokens.toLocaleString('en-US')} |
+| Total tokens | ${totalTokens.toLocaleString('en-US')} |
 | Avg tokens / request | ${requestCount ? Math.round(totalTokens / requestCount) : 0} |
-| Avg tokens / Gemini call | ${calls ? Math.round(totalTokens / calls) : 0} |
-| Estimated cost | $${cost.toFixed(4)} |
-| Estimated cost / request | $${requestCount ? (cost / requestCount).toFixed(6) : '0.000000'} |
+| Avg tokens / call | ${calls ? Math.round(totalTokens / calls) : 0} |
+| Estimated total cost | $${totalCost.toFixed(4)} |
+| Estimated cost / request | $${requestCount ? (totalCost / requestCount).toFixed(6) : '0.000000'} |
 
-Results are cached under \`code/.cache/\` (image OCR and message-amendment extractions), so re-running \`npx tsx code/main.ts\` after the first successful pass makes 0 additional Gemini calls.
+Results are cached under \`code/.cache/\` (image OCR and message-amendment extractions), so re-running \`npx tsx code/main.ts\` after the first successful pass makes 0 additional API calls.
 `;
   fs.mkdirSync(path.join(repoRoot, 'code', 'evaluation'), { recursive: true });
   fs.writeFileSync(path.join(repoRoot, 'code', 'evaluation', 'usage_report.md'), md);

@@ -11,7 +11,7 @@ import { loadDataset } from '../lib/loadData';
 import { buildRateIndex } from '../lib/currency';
 import { decide } from '../lib/engine';
 import { resolveBlankAmounts, resolveEventAmendments, resolveRecurringAmendments, applyAmendments } from '../lib/evidence';
-import { GeminiUsageTracker } from '../lib/gemini';
+import { UsageTracker } from '../lib/llm';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..', '..');
@@ -20,7 +20,7 @@ const datasetDir = path.join(repoRoot, 'dataset');
 async function main() {
   const ds = loadDataset(datasetDir);
   const rateIndex = buildRateIndex(ds.rates);
-  const tracker = new GeminiUsageTracker();
+  const tracker = new UsageTracker();
 
   await resolveBlankAmounts(ds, tracker, path.join(__dirname, '..', '.cache'));
   const amendments = await resolveEventAmendments(ds, tracker, path.join(__dirname, '..', '.cache'));
