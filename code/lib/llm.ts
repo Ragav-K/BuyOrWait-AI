@@ -6,8 +6,15 @@ import path from 'path';
 // Tracks token usage as it goes so usage_report.md reflects the real run, not an estimate.
 
 const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const TEXT_MODEL = 'llama-3.3-70b-versatile';
-const VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct'; // Groq's current vision-capable model
+// Model availability varies per Groq account/key; confirmed reachable for this key via
+// GET /openai/v1/models before hardcoding. qwen3.8-27b over openai/gpt-oss-120b specifically:
+// the gpt-oss models emit large hidden "reasoning" tokens by default even for a one-line JSON
+// answer (~180 tokens for a 2-word reply), which blew through this key's free-tier 8000 TPM
+// limit almost immediately; qwen answers directly with no reasoning trace.
+// No vision-capable model was available on this key at all (the current ones are gated, the
+// older ones decommissioned) — see extractJsonFromImage below for the fallback.
+const TEXT_MODEL = 'qwen/qwen3.8-27b';
+const VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 
 export const MODELS_USED = { text: TEXT_MODEL, vision: VISION_MODEL };
 
@@ -37,28 +44,40 @@ export function hasApiKey(): boolean {
   return Boolean(key && key !== 'YOUR_GROQ_API_KEY');
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function chatJson(tracker: UsageTracker, model: string, messages: any[]): Promise<any | null> {
   const key = process.env.GROQ_API_KEY;
   if (!key || key === 'YOUR_GROQ_API_KEY') return null;
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        messages,
-        response_format: { type: 'json_object' },
-        temperature: 0,
-      }),
-    });
-    if (!res.ok) {
-      console.warn(`Groq API error ${res.status}: ${await res.text()}`);
-      return null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages,
+          response_format: { type: 'json_object' },
+          temperature: 0,
+        }),
+      });
+      if (res.status === 429) {
+        const body = await res.text();
+        const waitMs = Number(body.match(/try again in ([\d.]+)s/)?.[1]) * 1000 || 2000;
+        await sleep(Math.min(waitMs, 10000) + 200);
+        continue;
+      }
+      if (!res.ok) {
+        console.warn(`Groq API error ${res.status}: ${await res.text()}`);
+        return null;
+      }
+      const data: any = await res.json();
+      tracker.record(model, data.usage?.prompt_tokens ?? 0, data.usage?.completion_tokens ?? 0);
+      const content = data.choices?.[0]?.message?.content;
+      return content ? JSON.parse(content) : null;
     }
-    const data: any = await res.json();
-    tracker.record(model, data.usage?.prompt_tokens ?? 0, data.usage?.completion_tokens ?? 0);
-    const content = data.choices?.[0]?.message?.content;
-    return content ? JSON.parse(content) : null;
+    console.warn(`Groq API: gave up after repeated rate limiting on ${model}`);
+    return null;
   } catch (err) {
     console.warn('Groq call failed:', (err as any)?.message || err);
     return null;

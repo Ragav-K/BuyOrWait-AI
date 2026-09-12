@@ -93,10 +93,10 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-// Per-million-token pricing as listed on Groq's pricing page at the time this was written —
+// Per-million-token pricing per Groq's published rates at the time this was written —
 // used only for the cost estimate below, not for anything the decision engine relies on.
 const PRICING_PER_M: Record<string, { input: number; output: number }> = {
-  'llama-3.3-70b-versatile': { input: 0.59, output: 0.79 },
+  'qwen/qwen3.8-27b': { input: 0.29, output: 0.59 }, // Groq's Qwen3 32B-tier rate
   'meta-llama/llama-4-scout-17b-16e-instruct': { input: 0.11, output: 0.34 },
 };
 

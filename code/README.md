@@ -52,15 +52,22 @@ commitment, and is only added to the forecast when a specific future-dated row e
 `financial_events.csv`. This is a real modeling decision, not an oversight — see the comment
 above `detectRecurringTemplates` in `lib/cashflow.ts`.
 
-## Without an API key
+## Without an API key (or without vision access)
 
 - Blank-amount events are excluded from the forecast (never treated as zero, per the spec) —
   `main.ts` logs how many.
 - Event-amending messages and recurring-rate messages are skipped; the underlying event or
   historical rate is used as-is.
 
-The engine still runs and produces a complete, bounds-valid `output.csv` — evidence resolution
-only refines individual requests, it isn't required for the pipeline to work end-to-end.
+This also covers the case actually hit while building this: the Groq key used for the
+submission run had no reachable vision model (the current gated ones 404, the older
+`llama-3.2-*-vision-preview` ones are decommissioned) — see `code/evaluation/usage_report.md`
+for exactly what that run resolved and what it fell back on. Text extraction (event
+amendments, recurring-rate overrides) worked normally on the same key.
+
+The engine still runs and produces a complete, bounds-valid `output.csv` either way — evidence
+resolution only refines individual requests, it isn't required for the pipeline to work
+end-to-end.
 
 ## Known limitations
 
